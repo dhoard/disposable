@@ -1,0 +1,50 @@
+name: Horsefly e2e
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner_label:
+        description: Runner label selected by the test
+        required: true
+        type: string
+      hold_seconds:
+        description: Hold time for cancellation and VM failure tests
+        required: false
+        default: "0"
+        type: string
+      marker:
+        description: Marker echoed by the job
+        required: false
+        default: "ok"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    runs-on: ["self-hosted", "${{ inputs.runner_label }}"]
+    timeout-minutes: 15
+    env:
+      HORSEFLY_HOLD_SECONDS: ${{ inputs.hold_seconds }}
+      HORSEFLY_MARKER: ${{ inputs.marker }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify guest
+        run: |
+          set -eu
+          echo "HORSEFLY_MARKER=$HORSEFLY_MARKER"
+          test "$(hostname)" = horsefly
+          boot_id=$(cat /proc/sys/kernel/random/boot_id)
+          echo "HORSEFLY_BOOT_ID=$boot_id"
+          test -f /opt/horsefly/runner/.runner
+          test -d /opt/horsefly/runner/_diag
+          test ! -e /opt/horsefly/runner/.credentials
+          test ! -e /opt/horsefly/runner/.credentials_rsaparams
+          test -z "${HORSEFLY_HOST_TEST_SECRET:-}"
+          echo "HORSEFLY_KERNEL=$(uname -r)"
+      - name: Hold for cancellation or VM failure tests
+        if: ${{ inputs.hold_seconds != '0' }}
+        run: sleep "$HORSEFLY_HOLD_SECONDS"
